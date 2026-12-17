@@ -1,0 +1,24 @@
+[project]
+name = "andaaz-se"
+version = "0.1.0"
+description = "Turn a home-cooking video into a beginner-friendly recipe"
+requires-python = ">=3.10"
+dependencies = [
+  "strands-agents[ollama,openai]",
+  "boto3",
+  "pydantic>=2",
+  "imageio-ffmpeg",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+andaaz = "andaaz.__main__:main"
+
+[tool.setuptools]
+packages = ["andaaz"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

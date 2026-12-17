@@ -1,0 +1,258 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Andaaz Se - upload a cooking video to s3://<bucket>/raw-videos/ and get a recipe in recipes/.
+  Step Functions runs Transcribe -> segments/cues -> recipe (Strands + free LLM) -> review gate.
+
+Parameters:
+  LlmProvider:
+    Type: String
+    Default: groq
+    AllowedValues: [groq, gemini, openai]
+    Description: Free OpenAI-compatible LLM provider (Ollama cannot run inside Lambda)
+  LlmModel:
+    Type: String
+    Default: ""
+    Description: Model id; empty uses the provider default from andaaz/llm.py
+  LlmBaseUrl:
+    Type: String
+    Default: ""
+    Description: Only for LlmProvider=openai
+  VisionProvider:
+    Type: String
+    Default: groq
+    AllowedValues: [groq, gemini, openai, none]
+    Description: Free vision model for estimating vague amounts from frames; none skips the step's model calls
+  VisionModel:
+    Type: String
+    Default: ""
+    Description: Vision model id; empty uses the provider default from andaaz/vision.py
+  VisionBaseUrl:
+    Type: String
+    Default: ""
+    Description: Only for VisionProvider=openai
+  LlmApiKeyParam:
+    Type: String
+    Default: /andaaz/llm-api-key
+    Description: SSM Parameter Store SecureString holding the free-tier API key (create it before deploying)
+  ReviewEmail:
+    Type: String
+    Default: ""
+    Description: Optional email to notify when a recipe needs review (confirm the SNS subscription email)
+  RawVideoRetentionDays:
+    Type: Number
+    Default: 90
+
+Conditions:
+  HasReviewEmail: !Not [!Equals [!Ref ReviewEmail, ""]]
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [x86_64]
+    CodeUri: ../build/lambda/
+    MemorySize: 512
+    Timeout: 60
+    Environment:
+      Variables:
+        PYTHONUTF8: "1"
+
+Resources:
+  DataBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      NotificationConfiguration:
+        EventBridgeConfiguration:
+          EventBridgeEnabled: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-raw-videos
+            Status: Enabled
+            Prefix: raw-videos/
+            ExpirationInDays: !Ref RawVideoRetentionDays
+          - Id: expire-transcripts
+            Status: Enabled
+            Prefix: transcripts/
+            ExpirationInDays: !Ref RawVideoRetentionDays
+          - Id: expire-work
+            Status: Enabled
+            Prefix: work/
+            ExpirationInDays: 30
+
+  DataBucketTlsOnly:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DataBucket
+      PolicyDocument:
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt DataBucket.Arn
+              - !Sub "${DataBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  ReviewTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: Andaaz Se reviews
+
+  ReviewEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasReviewEmail
+    Properties:
+      TopicArn: !Ref ReviewTopic
+      Protocol: email
+      Endpoint: !Ref ReviewEmail
+
+  StartFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: andaaz.cloud.start_handler
+      Description: Starts an Amazon Transcribe job (hi-IN + en-IN) for the uploaded video
+      Policies:
+        # Transcribe reads the video and writes the transcript with the caller's permissions
+        - S3ReadPolicy:
+            BucketName: !Ref DataBucket
+        - S3WritePolicy:
+            BucketName: !Ref DataBucket
+        - Statement:
+            - Effect: Allow
+              Action: transcribe:StartTranscriptionJob
+              Resource: "*"
+
+  AnalyzeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: andaaz.cloud.analyze_handler
+      Description: Transcript -> utterance segments + vague quantity cues
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref DataBucket
+
+  VisionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: andaaz.cloud.vision_handler
+      Description: Frames around each vague amount (bundled ffmpeg) -> free vision model estimate
+      MemorySize: 1024
+      Timeout: 600
+      EphemeralStorage:
+        Size: 2048  # only used if ffmpeg can't read the presigned URL and the video is downloaded
+      Environment:
+        Variables:
+          ANDAAZ_VISION_PROVIDER: !Ref VisionProvider
+          ANDAAZ_VISION_MODEL: !Ref VisionModel
+          ANDAAZ_VISION_BASE_URL: !Ref VisionBaseUrl
+          ANDAAZ_LLM_API_KEY_PARAM: !Ref LlmApiKeyParam
+          ANDAAZ_VISION_MAX_CUES: "25"
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref DataBucket
+        - Statement:
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${LlmApiKeyParam}"
+
+  RecipeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: andaaz.cloud.recipe_handler
+      Description: Writes the recipe with a Strands agent on a free LLM, then applies the review gate
+      MemorySize: 1024
+      Timeout: 300
+      Environment:
+        Variables:
+          ANDAAZ_LLM_PROVIDER: !Ref LlmProvider
+          ANDAAZ_LLM_MODEL: !Ref LlmModel
+          ANDAAZ_LLM_BASE_URL: !Ref LlmBaseUrl
+          ANDAAZ_LLM_API_KEY_PARAM: !Ref LlmApiKeyParam
+          REVIEW_URL: !GetAtt ReviewFunctionUrl.FunctionUrl
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref DataBucket
+        # SecureString with the default aws/ssm key needs no extra KMS permission
+        - Statement:
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${LlmApiKeyParam}"
+
+  ReviewFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: andaaz.cloud.review_handler
+      Description: Review page + API. Public URL; every request is checked against the per-review token
+      MemorySize: 256
+      Timeout: 15
+      Environment:
+        Variables:
+          BUCKET: !Ref DataBucket
+      FunctionUrlConfig:
+        AuthType: NONE  # SAM adds the public invoke permissions; access is gated by the review token
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref DataBucket
+
+  PipelineStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Type: STANDARD
+      DefinitionUri: statemachine.asl.json
+      DefinitionSubstitutions:
+        StartFunctionArn: !GetAtt StartFunction.Arn
+        AnalyzeFunctionArn: !GetAtt AnalyzeFunction.Arn
+        VisionFunctionArn: !GetAtt VisionFunction.Arn
+        RecipeFunctionArn: !GetAtt RecipeFunction.Arn
+        ReviewTopicArn: !Ref ReviewTopic
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref StartFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref AnalyzeFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref VisionFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref RecipeFunction
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt ReviewTopic.TopicName
+        - Statement:
+            - Effect: Allow
+              Action: transcribe:GetTranscriptionJob
+              Resource: "*"
+      Events:
+        VideoUploaded:
+          Type: EventBridgeRule
+          Properties:
+            Pattern:
+              source: [aws.s3]
+              detail-type: [Object Created]
+              detail:
+                bucket:
+                  name: [!Ref DataBucket]
+                object:
+                  key: [{ prefix: raw-videos/ }]
+
+Outputs:
+  BucketName:
+    Description: Upload videos to s3://<this>/raw-videos/
+    Value: !Ref DataBucket
+  StateMachineArn:
+    Value: !Ref PipelineStateMachine
+  ReviewTopicArn:
+    Value: !Ref ReviewTopic
+  ReviewUrl:
+    Description: Review page base URL (each review email carries its own link with a token)
+    Value: !GetAtt ReviewFunctionUrl.FunctionUrl

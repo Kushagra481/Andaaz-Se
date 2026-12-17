@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Check the amounts · Andaaz Se</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#161616; --ink-2:#4a4a4a; --red:#c8191f; --red-wash:#fdf1f1; --blue:#1f3fbf;
+  --rule:#d6d6d6; --paper:#ffffff; --frame:#ece7df;
+  --font:"Mukta","Nirmala UI","Kohinoor Devanagari","Noto Sans Devanagari",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{font-family:var(--font);font-size:16px;line-height:1.4;background:var(--paper);color:var(--ink);font-variant-numeric:tabular-nums}
+::selection{background:#f6cfd1}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.wrap{max-width:720px;margin:0 auto}
+
+header{padding:20px 18px 12px;border-bottom:2px solid var(--ink)}
+h1{font-size:30px;font-weight:800;line-height:1.05;letter-spacing:-.01em;text-wrap:balance}
+.sum{font-size:16px;margin-top:6px}
+.sum b{color:var(--red);font-weight:800}
+.sum.done b{color:var(--blue)}
+
+/* whole-video timeline */
+.tl-bar{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--rule);padding:8px 18px 6px}
+.tl{display:flex;align-items:center;gap:10px}
+.tl .t0,.tl .t1{font-size:14px;font-weight:600;color:var(--ink-2);flex:none}
+.track{position:relative;flex:1;height:32px}
+.track .ln{position:absolute;left:0;right:0;top:15px;height:2px;background:var(--ink)}
+.track .rg{position:absolute;top:9px;width:14px;height:14px;margin-left:-7px;border-radius:50%;border:2px solid var(--red);background:var(--paper);pointer-events:none;transition:transform .2s ease-out,background .2s}
+.track .rg.on{background:var(--red);transform:scale(1.3);z-index:1}
+.track .rg.ok{border:0;background:none;width:22px;height:22px;top:5px;margin-left:-11px}
+.track .rg.ok svg{display:block;width:22px;height:22px;overflow:visible}
+.track .rg.ok path{fill:none;stroke:var(--blue);stroke-width:3.4;stroke-linecap:round}
+.track button{position:absolute;top:-6px;height:44px;border:0;background:none;cursor:pointer;border-radius:22px}
+.track button:hover{background:rgba(22,22,22,.06)}
+
+/* the calendar table */
+.grid{width:100%;border-collapse:collapse}
+.grid th{font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;text-align:left;padding:8px;border-bottom:1px solid var(--ink)}
+.grid th.tc{text-align:right;width:76px;padding-right:12px}
+.grid th.mc{text-align:center;width:56px}
+.row td{border-bottom:1px solid var(--rule);vertical-align:middle;padding:0}
+.row .t{font-size:22px;font-weight:800;text-align:right;padding:12px 12px 12px 6px;border-right:1px solid var(--rule);width:76px;white-space:nowrap}
+.row.wait .t{color:var(--red)}
+.rowbtn{display:grid;grid-template-columns:1fr 56px;align-items:center;width:100%;min-height:64px;padding:8px 0 8px 10px;border:0;background:none;text-align:left;cursor:pointer}
+.rowbtn:hover .said{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.said{display:block;font-size:19px;font-weight:800;line-height:1.15}
+.ing{font-size:14px;font-weight:800;letter-spacing:.07em;text-transform:uppercase}
+.guess{font-size:16px}
+/* struck with the same ballpoint that circles a check, not a typeset line-through */
+.was{color:var(--ink-2);margin-right:6px;padding:0 2px;-webkit-box-decoration-break:clone;box-decoration-break:clone;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M1 12.5C30 11 62 9.5 99 8' fill='none' stroke='%231f3fbf' stroke-width='2.4' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center/100% 100% no-repeat}
+.now{color:var(--blue);font-weight:600}
+.row.on td{background:var(--red-wash)}
+.row.fixed{color:var(--ink-2)}
+
+/* marks: shape carries state, colour repeats it */
+.mk{position:relative;display:block;width:30px;height:30px;margin:0 auto}
+.mk .ring{position:absolute;inset:2px;border-radius:50%;border:2px solid var(--red)}
+.row.on .mk .ring{background:var(--red)}
+.mk svg{position:absolute;inset:-4px;width:38px;height:38px;overflow:visible}
+.mk .loop{fill:none;stroke:var(--blue);stroke-width:2.6;stroke-linecap:round;stroke-dasharray:120;stroke-dashoffset:0}
+.mk .tick{fill:none;stroke:var(--blue);stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.mk.draw .loop{animation:pen .5s cubic-bezier(.2,.7,.2,1) both}
+.mk.draw .tick{animation:tick .25s .4s ease-out both}
+@keyframes pen{from{stroke-dashoffset:120}to{stroke-dashoffset:0}}
+@keyframes tick{from{opacity:0}to{opacity:1}}
+.mk.print .tick{stroke:var(--ink-2);stroke-width:2.2}
+
+/* evidence, opened in place */
+.ev td{background:var(--red-wash);border-bottom:1px solid var(--ink);padding:2px 14px 16px 86px}
+.ev.ok td{background:#f4f6fd}
+.frames{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+.fr{display:block;padding:0;border:0;background:none;cursor:zoom-in}
+.frames img{display:block;width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;background:var(--frame)}
+.fr[aria-pressed="true"] img{outline:3px solid var(--ink);outline-offset:-3px}
+.frames-hint{display:none;font-size:16px;color:var(--ink-2);margin:-2px 0 8px}
+.big{display:block;width:100%;margin:10px 0 0;padding:0;border:0;background:none;cursor:zoom-out;text-align:left}
+.big img{display:block;width:100%;height:auto;aspect-ratio:16/10;object-fit:contain;background:var(--ink)}
+.big span{display:block;font-size:16px;color:var(--ink-2);margin-top:4px}
+.frames .none{grid-column:1/-1;font-size:16px;color:var(--ink-2);padding:10px 0}
+video{display:block;width:100%;margin-bottom:10px;background:#000}
+.lines{padding-top:12px}
+.line{font-size:18px;line-height:1.45;margin-bottom:2px}
+.line .at{font-size:16px;font-weight:800;margin-right:8px;color:var(--ink-2)}
+.seen{font-size:16px;color:var(--ink-2);margin:0 0 6px}
+.seen b{color:var(--ink);font-weight:600}
+.note{font-size:16px;margin:0 0 10px;color:var(--blue)}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn{min-height:48px;border-radius:4px;font-size:16px;font-weight:800;padding:8px 12px;cursor:pointer;border:2px solid var(--ink);background:var(--paper);transition:background .15s,color .15s}
+.btn.solid{background:var(--ink);color:#fff}
+.btn:hover{background:#f1f1f1}
+.btn.solid:hover{background:#000}
+.btn:disabled{opacity:.5;cursor:progress}
+.btn.link{border:0;min-height:44px;padding:0;text-align:left;text-decoration:underline;text-underline-offset:4px;font-weight:600;background:none}
+.play{margin:0 0 4px}
+.ask{font-size:18px;line-height:1.35;margin:10px 0 12px;padding-top:12px;border-top:1px solid var(--ink)}
+.ask b{font-weight:800}
+.ask .hw{font-weight:800}
+form.change{display:grid;gap:8px;margin-top:4px}
+form.change label{font-size:16px;font-weight:600}
+form.change input{width:100%;min-height:48px;border:2px solid var(--ink);border-radius:4px;padding:8px 10px;font-size:18px;color:var(--blue);caret-color:var(--blue);background:#fff}
+form.change input.note-in{font-size:16px}
+form.change input:focus{outline:3px solid var(--blue);outline-offset:1px}
+.msg{font-size:16px;margin-top:10px}
+.msg.err{color:var(--red);font-weight:600}
+
+/* finished list, states */
+.after{padding:22px 18px 40px;scroll-margin-top:56px}
+.after h2{font-size:20px;font-weight:800;margin-bottom:6px}
+.after h2:focus{outline:none}
+.after .fin{font-size:22px;font-weight:800;color:var(--blue);margin-bottom:18px;max-width:none}
+.after p{font-size:16px;color:var(--ink-2);max-width:60ch}
+.final{list-style:none;margin-top:12px;border-top:1px solid var(--ink)}
+.final li{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:4px 16px;padding:10px 0;border-bottom:1px solid var(--rule);font-size:17px}
+.final .nm{font-weight:600}
+.final .hw{grid-column:1;font-size:16px;color:var(--ink-2)}
+.final .q{grid-row:1/span 2;grid-column:2;align-self:center;font-weight:800;text-align:right;max-width:46vw}
+.final .q.by{color:var(--blue)}
+.status{padding:40px 18px;font-size:17px}
+.status h2{font-size:22px;font-weight:800;margin-bottom:8px}
+.sk{height:64px;border-bottom:1px solid var(--rule);background:linear-gradient(90deg,#f4f4f4 0 76px,#fff 76px 86px,#f4f4f4 86px 70%,#fff 70%)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+@media (max-width:599px){
+  /* all three frames stay in view; tapping one shows it full width above them */
+  .frames-hint{display:block}
+}
+@media (max-width:420px){
+  .ev td{padding-left:14px}
+  .row .t{font-size:19px;width:64px}
+  .grid th.tc{width:64px}
+}
+@media (min-width:760px){
+  header{padding:32px 18px 16px}
+  h1{font-size:40px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="title">Checking the amounts…</h1>
+    <p class="sum" id="sum" aria-live="polite"></p>
+  </header>
+  <div class="tl-bar" id="tlbar" hidden><div class="tl" id="tl" aria-label="Flagged moments in the video"></div></div>
+  <main id="main">
+    <div class="sk"></div><div class="sk"></div><div class="sk"></div>
+  </main>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const params = new URLSearchParams(location.hash.slice(1));
+  const VIDEO = params.get("v") || "";
+  const TOKEN = params.get("t") || "";
+  const API = "/api/review" + (VIDEO ? "?video=" + encodeURIComponent(VIDEO) : "");
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  let view = null;
+  let openIndex = null;      // ingredient index whose evidence is open
+  let changing = null;       // ingredient index whose change form is open
+  let justChecked = null;    // index to animate the pen circle on
+  let busy = false;
+  let lastError = "";
+
+  const $ = (sel) => document.querySelector(sel);
+  function el(tag, attrs, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === "class") n.className = v;
+      else if (k === "text") n.textContent = v;
+      else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+      else n.setAttribute(k, v === true ? "" : v);
+    }
+    for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) n.append(kid);
+    return n;
+  }
+  const safeUrl = (u) => (typeof u === "string" && (u.startsWith("/") || u.startsWith("https://"))) ? u : null;
+  function clock(t) {
+    if (t === null || t === undefined) return "–";
+    const s = Math.max(0, Math.round(t));
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+  function headers(extra) {
+    const h = Object.assign({ "Accept": "application/json" }, extra || {});
+    if (TOKEN) h["X-Review-Token"] = TOKEN;
+    return h;
+  }
+
+  async function load() {
+    try {
+      const r = await fetch(API, { headers: headers(), cache: "no-store" });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) return showStatus(r.status === 403 ? "This link does not work" : "Review not found",
+        (data.error || "") + " Ask whoever sent it for a new link.");
+      view = data;
+      const first = view.items.find((i) => i.status === "waiting");
+      openIndex = first ? first.index : null;
+      render();
+    } catch (e) {
+      showStatus("Could not load the review", "Check your internet connection and reload the page.");
+    }
+  }
+
+  function showStatus(head, body) {
+    $("#title").textContent = "Andaaz Se";
+    $("#sum").textContent = "";
+    $("#tlbar").hidden = true;
+    $("#main").replaceChildren(el("section", { class: "status" }, el("h2", { text: head }), el("p", { text: body })));
+  }
+
+  async function decide(decision) {
+    if (busy) return;
+    busy = true; lastError = "";
+    render();
+    try {
+      const r = await fetch(API, {
+        method: "POST",
+        headers: headers({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ decisions: [decision] }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || "Could not save. Please try again.");
+      view = data;
+      justChecked = decision.index;
+      changing = null;
+      const next = view.items.find((i) => i.status === "waiting");
+      openIndex = next ? next.index : null;
+    } catch (e) {
+      lastError = e.message || "Could not save. Please try again.";
+    } finally {
+      busy = false;
+      render();
+      afterSave();
+    }
+  }
+
+  // Keep the reviewer's place after every save: errors are read out, the next amount gets focus,
+  // and the last save lands on the finished recipe.
+  function afterSave() {
+    if (lastError) {
+      const m = document.querySelector(".msg.err");
+      if (m) { m.setAttribute("tabindex", "-1"); m.focus(); }
+      return;
+    }
+    if (view.waiting === 0) {
+      const fin = $("#fin");
+      if (fin) {
+        fin.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+        $("#fin-h").focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (openIndex !== null) {
+      scrollToRow(openIndex);
+      requestAnimationFrame(() => {
+        const b = document.querySelector("#ev-" + openIndex + " .acts .btn");
+        if (b) b.focus({ preventScroll: true });
+      });
+    }
+  }
+
+  function scrollToRow(index) {
+    const row = document.getElementById("row-" + index);
+    if (!row) return;
+    const top = row.getBoundingClientRect().top + scrollY - ($("#tlbar").offsetHeight + 8);
+    scrollTo({ top, behavior: reduceMotion ? "auto" : "smooth" });
+  }
+
+  function summary() {
+    const s = $("#sum");
+    s.classList.toggle("done", view.waiting === 0);
+    const checked = view.items.length - view.waiting;
+    if (!view.items.length) {
+      s.replaceChildren("Nothing to check: every amount came from her exact words.");
+    } else if (view.waiting === 0) {
+      s.replaceChildren(el("b", { text: "All amounts checked." }), " Thank you. The recipe has been updated.");
+    } else {
+      s.replaceChildren(el("b", { text: view.waiting + (view.waiting === 1 ? " amount" : " amounts") + " to check" }),
+        checked ? " · " + checked + " checked by you" : " · the rest came from her exact words");
+    }
+  }
+
+  const PEN = '<svg viewBox="0 0 38 38" aria-hidden="true"><path d="M20 4.5c8.6.4 14.3 6.6 13.6 14.6-.7 8.4-7.6 14.6-15.6 14-7.7-.6-13.6-7-13-14.9C5.6 10.4 12.4 5 21.5 6.2"/></svg>';
+
+  function timeline() {
+    const bar = $("#tlbar"), tl = $("#tl");
+    const dur = view.duration || Math.max(1, ...view.items.map((i) => i.time || 0));
+    const pts = view.items.filter((i) => i.time !== null)
+      .map((i) => ({ i, x: Math.min(98, Math.max(2, (i.time / dur) * 100)) }))
+      .sort((a, b) => a.x - b.x);
+    if (!pts.length) { bar.hidden = true; return; }
+    bar.hidden = false;
+    const track = el("div", { class: "track" }, el("div", { class: "ln" }));
+    tl.replaceChildren(el("span", { class: "t0", text: "0:00" }), track, el("span", { class: "t1", text: clock(dur) }));
+    const w = track.clientWidth || 260;
+
+    // Every flagged moment keeps its own ring at its true place, coloured by its own state.
+    // Rings for the same moment sit side by side; nearby moments share one 44px tap area.
+    let prev = -Infinity;
+    const placed = pts.map((p) => {
+      const px = Math.max((p.x / 100) * w, prev + 12);
+      prev = px;
+      return { i: p.i, px: Math.min(px, w + 6) };
+    });
+    const groups = [];
+    for (const p of placed) {
+      const g = groups[groups.length - 1];
+      if (g && p.px - g.items[g.items.length - 1].px < 44) g.items.push(p);
+      else groups.push({ items: [p] });
+    }
+    for (const p of placed) {
+      const st = p.i.status === "checked" ? "ok" : (p.i.index === openIndex ? "on" : "");
+      const ring = el("span", { class: "rg " + st, style: "left:" + p.px + "px", "aria-hidden": "true" });
+      if (st === "ok") ring.innerHTML = PEN;
+      track.append(ring);
+    }
+    for (const g of groups) {
+      const a = g.items[0].px, b = g.items[g.items.length - 1].px;
+      const target = (g.items.find((p) => p.i.status === "waiting") || g.items[0]).i;
+      const label = g.items.map((p) => p.i.name + " at " + clock(p.i.time) + (p.i.status === "checked" ? ", checked" : ", waiting")).join("; ");
+      track.append(el("button", {
+        type: "button", style: "left:" + (a - 22) + "px;width:" + (b - a + 44) + "px", "aria-label": label,
+        onclick: () => { openIndex = target.index; changing = null; render(); scrollToRow(target.index); },
+      }));
+    }
+  }
+
+  function mark(item) {
+    const m = el("span", { class: "mk" + (item.index === justChecked && !reduceMotion ? " draw" : ""), "aria-hidden": "true" });
+    if (item.status === "checked") {
+      m.innerHTML = '<svg viewBox="0 0 38 38"><path class="loop" d="M20 4.5c8.6.4 14.3 6.6 13.6 14.6-.7 8.4-7.6 14.6-15.6 14-7.7-.6-13.6-7-13-14.9C5.6 10.4 12.4 5 21.5 6.2"/><path class="tick" d="M12.5 19.5l5 5 9-11"/></svg>';
+    } else {
+      m.append(el("span", { class: "ring" }));
+    }
+    return m;
+  }
+
+  function guessNode(item) {
+    if (item.changed) {
+      return el("span", { class: "guess" }, el("span", { class: "was", text: item.original_estimate }),
+        el("span", { class: "now", text: item.quantity_estimate }));
+    }
+    return el("span", { class: "guess" + (item.status === "checked" ? " now" : ""), text: item.quantity_estimate || "no guess yet" });
+  }
+
+  function rowFor(item) {
+    const open = item.index === openIndex;
+    const tr = el("tr", { id: "row-" + item.index, class: "row " + (item.status === "waiting" ? "wait" : "ok") + (open ? " on" : "") },
+      el("td", { class: "t", text: clock(item.time) }),
+      el("td", { colspan: "2" },
+        el("button", {
+          type: "button", class: "rowbtn", "aria-expanded": String(open), "aria-controls": "ev-" + item.index,
+          onclick: () => { openIndex = open ? null : item.index; changing = null; render(); },
+        },
+          el("span", {},
+            el("span", { class: "said", lang: "hi", text: item.quantity_raw || "(no amount said)" }),
+            el("span", { class: "ing", text: item.name }), " · ", guessNode(item),
+            el("span", { class: "vh", text: item.status === "checked" ? " Checked." : " Waiting for your check." })),
+          mark(item))));
+    return open ? [tr, evidenceFor(item)] : [tr];
+  }
+
+  function questionFor(item) {
+    const name = item.name.charAt(0).toLowerCase() + item.name.slice(1);
+    const said = el("span", { class: "hw", lang: "hi", text: item.quantity_raw });
+    if (item.status === "checked") {
+      return el("p", { class: "ask" }, "You set ", name, " to ", el("b", { text: item.quantity_estimate }), ". Keep it?");
+    }
+    if (!item.quantity_raw) return el("p", { class: "ask" }, "She didn't say how much ", name, " to use. How much is it?");
+    if (!item.quantity_estimate) return el("p", { class: "ask" }, "She said ", said, " for the ", name, ". How much is that?");
+    return el("p", { class: "ask" }, "She said ", said, " for the ", name, ". Is ", el("b", { text: item.quantity_estimate }), " about right?");
+  }
+
+  function evidenceFor(item) {
+    const lines = item.lines && item.lines.length
+      ? el("div", { class: "lines" }, item.lines.map((l) =>
+          el("p", { class: "line", lang: "hi" }, el("span", { class: "at", text: clock(l.start) }), l.text)))
+      : null;
+
+    const frames = (item.frames || []).map(safeUrl).filter(Boolean);
+    const bigBox = el("div", {});
+    const alt = (k) => "Video picture " + (k + 1) + " of " + frames.length + ", near " + clock(item.time);
+    const showBig = (k, btn) => {
+      const open = btn.getAttribute("aria-pressed") === "true";
+      frameBox.querySelectorAll(".fr").forEach((b) => b.setAttribute("aria-pressed", "false"));
+      if (open) { bigBox.replaceChildren(); return; }
+      btn.setAttribute("aria-pressed", "true");
+      bigBox.replaceChildren(el("button", {
+        type: "button", class: "big", "aria-label": "Close the bigger picture",
+        onclick: () => { bigBox.replaceChildren(); btn.setAttribute("aria-pressed", "false"); btn.focus(); },
+      }, el("img", { src: frames[k], width: "640", height: "400", alt: alt(k) }),
+         el("span", { text: "Picture " + (k + 1) + " of " + frames.length + ". Tap it to close." })));
+    };
+    const frameBox = el("div", { class: "frames" }, frames.length
+      ? frames.map((src, k) => {
+          const b = el("button", { type: "button", class: "fr", "aria-pressed": "false",
+            "aria-label": "Show picture " + (k + 1) + " of " + frames.length + " bigger" },
+            el("img", { src, loading: "lazy", width: "640", height: "400", alt: "" }));
+          b.addEventListener("click", () => showBig(k, b));
+          return b;
+        })
+      : el("p", { class: "none", text: "No video frames for this moment." }));
+    const hint = frames.length ? el("p", { class: "frames-hint", text: "Tap a picture to see it bigger." }) : null;
+
+    const seen = item.seen ? el("p", { class: "seen" }, el("b", { text: "Seen in the video: " }), item.seen) : null;
+
+    const video = safeUrl(view.video_url);
+    const player = el("div", {});
+    const playBtn = video && item.time !== null ? el("button", {
+      type: "button", class: "btn link play", text: "Play this moment in the video",
+      onclick: () => {
+        const v = el("video", { src: video + "#t=" + Math.max(0, item.time - 3), controls: true, playsinline: true, preload: "metadata" });
+        player.replaceChildren(v);
+        playBtn.remove();
+        v.play().catch(() => {});
+      },
+    }) : null;
+
+    const note = item.reviewer_note ? el("p", { class: "note", text: "Your note: " + item.reviewer_note }) : null;
+
+    let actions;
+    if (changing === item.index) {
+      const qty = el("input", { id: "qty-" + item.index, name: "qty", required: true, maxlength: "80", autocomplete: "off", value: item.quantity_estimate || "" });
+      const nt = el("input", { id: "note-" + item.index, name: "note", class: "note-in", maxlength: "300", autocomplete: "off", value: item.reviewer_note || "", placeholder: "e.g. she uses the small steel spoon" });
+      const cancel = () => { changing = null; render(); focusRow(item.index); };
+      actions = el("form", { class: "change",
+        onkeydown: (e) => { if (e.key === "Escape") { e.preventDefault(); cancel(); } },
+        onsubmit: (e) => {
+          e.preventDefault();
+          if (!qty.value.trim()) { qty.focus(); return; }
+          decide({ index: item.index, action: "change", quantity: qty.value.trim(), note: nt.value.trim() });
+        } },
+        el("label", { for: qty.id, text: "How much does she really use?" }), qty,
+        el("label", { for: nt.id, text: "Note (optional)" }), nt,
+        el("div", { class: "acts" },
+          el("button", { type: "submit", class: "btn solid", disabled: busy, text: busy ? "Saving…" : "Use this amount" }),
+          el("button", { type: "button", class: "btn", text: "Cancel", onclick: cancel })));
+      requestAnimationFrame(() => { qty.focus(); qty.select(); });
+    } else if (item.quantity_estimate) {
+      actions = el("div", { class: "acts" },
+        el("button", { type: "button", class: "btn solid", disabled: busy,
+          text: busy ? "Saving…" : (item.status === "checked" ? "Yes, keep it" : "Yes, that's right"),
+          onclick: () => decide({ index: item.index, action: "confirm", note: item.reviewer_note || "" }) }),
+        el("button", { type: "button", class: "btn", disabled: busy, text: "Change amount",
+          onclick: () => { changing = item.index; render(); } }));
+    } else {
+      actions = el("div", { class: "acts" },
+        el("button", { type: "button", class: "btn solid", disabled: busy, text: "Write the amount",
+          onclick: () => { changing = item.index; render(); } }));
+    }
+    const msg = lastError ? el("p", { class: "msg err", role: "alert", text: lastError }) : null;
+
+    return el("tr", { id: "ev-" + item.index, class: "ev" + (item.status === "checked" ? " ok" : "") },
+      el("td", { colspan: "3" }, lines, bigBox, frameBox, hint, seen, player, playBtn, questionFor(item), note, actions, msg));
+  }
+
+  function focusRow(index) {
+    requestAnimationFrame(() => {
+      const b = document.querySelector("#row-" + index + " .rowbtn");
+      if (b) b.focus({ preventScroll: true });
+    });
+  }
+
+  function printMark() {
+    const m = el("span", { class: "mk print", "aria-hidden": "true" });
+    m.innerHTML = '<svg viewBox="0 0 38 38"><path class="tick" d="M12.5 19.5l5 5 9-11"/></svg>';
+    return m;
+  }
+
+  function fixedRow(c) {
+    return el("tr", { class: "row fixed" },
+      el("td", { class: "t", text: clock(c.time) }),
+      el("td", { colspan: "2" },
+        el("div", { class: "rowbtn", style: "cursor:default" },
+          el("span", {},
+            el("span", { class: "said", lang: "hi", text: c.quantity_raw || "–" }),
+            el("span", { class: "ing", text: c.name }), " · ", el("span", { class: "guess", text: c.quantity_estimate }),
+            el("span", { class: "vh", text: " (her exact words, nothing to check)" })),
+          printMark())));
+  }
+
+  function finalList() {
+    const all = [...view.items.map((i) => ({ ...i, by: i.status === "checked" })), ...view.confirmed]
+      .sort((a, b) => (a.time ?? 1e9) - (b.time ?? 1e9));
+    return el("section", { class: "after", id: "fin" },
+      el("p", { class: "fin", text: "All amounts checked. Thank you." }),
+      el("h2", { id: "fin-h", tabindex: "-1", text: "The recipe now reads" }),
+      el("p", { text: "Amounts in blue are the ones you checked." }),
+      el("ul", { class: "final" }, all.map((i) =>
+        el("li", {},
+          el("span", { class: "nm", text: i.name }),
+          el("span", { class: "q" + (i.by ? " by" : ""), text: i.quantity_estimate || i.quantity_raw || "as needed" }),
+          i.quantity_raw ? el("span", { class: "hw" }, "she said ", el("span", { lang: "hi", text: i.quantity_raw })) : null))));
+  }
+
+  function render() {
+    document.title = (view.waiting ? "(" + view.waiting + ") " : "") + view.title + " · Andaaz Se";
+    $("#title").textContent = view.title;
+    summary();
+    timeline();
+    const rows = [
+      ...view.items.map((i) => ({ t: i.time ?? 1e9, nodes: () => rowFor(i) })),
+      ...view.confirmed.map((c) => ({ t: c.time ?? 1e9, nodes: () => [fixedRow(c)] })),
+    ].sort((a, b) => a.t - b.t).flatMap((r) => r.nodes());
+    const table = el("table", { class: "grid" },
+      el("thead", {}, el("tr", {},
+        el("th", { class: "tc", scope: "col", text: "Time" }),
+        el("th", { scope: "col", text: "She said · our guess" }),
+        el("th", { class: "mc", scope: "col", text: "Check" }))),
+      el("tbody", {}, rows));
+    const parts = [table];
+    if (view.waiting === 0) parts.push(finalList());
+    $("#main").replaceChildren(...parts);
+    justChecked = null;
+  }
+
+  let resizeTimer = 0;
+  addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (view) timeline(); }, 120);
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

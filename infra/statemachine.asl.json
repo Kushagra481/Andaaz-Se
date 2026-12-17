@@ -1,0 +1,136 @@
+{
+  "Comment": "Andaaz Se: cooking video in S3 -> transcript -> cues -> recipe (free LLM) -> review gate",
+  "TimeoutSeconds": 7200,
+  "StartAt": "StartTranscription",
+  "States": {
+    "StartTranscription": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${StartFunctionArn}",
+        "Payload.$": "$"
+      },
+      "ResultSelector": { "job.$": "$.Payload" },
+      "OutputPath": "$.job",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.TooManyRequestsException", "LimitExceededException"],
+          "IntervalSeconds": 5,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "PipelineFailed" }],
+      "Next": "WaitForTranscript"
+    },
+    "WaitForTranscript": {
+      "Type": "Wait",
+      "Seconds": 30,
+      "Next": "GetTranscriptionStatus"
+    },
+    "GetTranscriptionStatus": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:transcribe:getTranscriptionJob",
+      "Parameters": { "TranscriptionJobName.$": "$.job_name" },
+      "ResultSelector": {
+        "status.$": "$.TranscriptionJob.TranscriptionJobStatus"
+      },
+      "ResultPath": "$.transcription",
+      "Retry": [
+        { "ErrorEquals": ["States.ALL"], "IntervalSeconds": 10, "MaxAttempts": 3, "BackoffRate": 2 }
+      ],
+      "Next": "IsTranscriptReady"
+    },
+    "IsTranscriptReady": {
+      "Type": "Choice",
+      "Choices": [
+        { "Variable": "$.transcription.status", "StringEquals": "COMPLETED", "Next": "AnalyzeTranscript" },
+        { "Variable": "$.transcription.status", "StringEquals": "FAILED", "Next": "TranscriptionFailed" }
+      ],
+      "Default": "WaitForTranscript"
+    },
+    "TranscriptionFailed": {
+      "Type": "Fail",
+      "Error": "TranscriptionFailed",
+      "Cause": "Amazon Transcribe reported FAILED; see the job in the Transcribe console"
+    },
+    "AnalyzeTranscript": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${AnalyzeFunctionArn}",
+        "Payload.$": "$"
+      },
+      "ResultSelector": { "out.$": "$.Payload" },
+      "OutputPath": "$.out",
+      "Retry": [
+        { "ErrorEquals": ["Lambda.ServiceException", "Lambda.TooManyRequestsException"], "IntervalSeconds": 5, "MaxAttempts": 3, "BackoffRate": 2 }
+      ],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "PipelineFailed" }],
+      "Next": "EstimateQuantities"
+    },
+    "EstimateQuantities": {
+      "Comment": "Best effort: frames around each vague amount -> free vision model. On failure, continue; the review gate flags unverified amounts.",
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${VisionFunctionArn}",
+        "Payload.$": "$"
+      },
+      "ResultSelector": { "out.$": "$.Payload" },
+      "OutputPath": "$.out",
+      "TimeoutSeconds": 630,
+      "Retry": [
+        { "ErrorEquals": ["Lambda.ServiceException", "Lambda.TooManyRequestsException"], "IntervalSeconds": 5, "MaxAttempts": 2, "BackoffRate": 2 }
+      ],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.vision_error", "Next": "WriteRecipe" }],
+      "Next": "WriteRecipe"
+    },
+    "WriteRecipe": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${RecipeFunctionArn}",
+        "Payload.$": "$"
+      },
+      "ResultSelector": { "out.$": "$.Payload" },
+      "OutputPath": "$.out",
+      "TimeoutSeconds": 330,
+      "Retry": [
+        {
+          "Comment": "Free LLM tiers are rate-limited; back off and retry",
+          "ErrorEquals": ["States.ALL"],
+          "IntervalSeconds": 30,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "PipelineFailed" }],
+      "Next": "NeedsReview"
+    },
+    "NeedsReview": {
+      "Type": "Choice",
+      "Choices": [
+        { "Variable": "$.needs_review", "BooleanEquals": true, "Next": "NotifyReviewer" }
+      ],
+      "Default": "Done"
+    },
+    "NotifyReviewer": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {
+        "TopicArn": "${ReviewTopicArn}",
+        "Subject": "Andaaz Se: recipe needs review",
+        "Message.$": "States.Format('The recipe \"{}\" made from video {} has a few amounts to check. Open this link on your phone or computer to confirm or correct them: {}', $.title, $.video_id, $.review_link)"
+      },
+      "ResultPath": null,
+      "Next": "Done"
+    },
+    "Done": { "Type": "Succeed" },
+    "PipelineFailed": {
+      "Type": "Fail",
+      "Error": "PipelineFailed",
+      "Cause": "A pipeline step failed; see the execution's error output"
+    }
+  }
+}
